@@ -31,8 +31,9 @@ async function cred() {
   const r = await kino.fetch(BASE + "/registrar", {
     headers: { "X-Llave": LLAVE, "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
   });
-  if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "registrar " + r.status);
-  if (!r.ok) throw kino.error("unavailable", "registrar " + r.status);
+  try { kino.log("playlatam registrar estado=" + r.status); } catch (e) {}
+  if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "registrar " + r.status, { userMessage: "PlayLatam rechazó la llave (registrar " + r.status + ")." });
+  if (!r.ok) throw kino.error("unavailable", "registrar " + r.status, { userMessage: "PlayLatam respondió con error en registrar (" + r.status + ")." });
   const j = await r.json();
   if (!j || !j.credencial) throw kino.error("auth_required", "sin credencial");
   const dias = Math.max(1, Number(j.dura_dias) || 180);
@@ -51,9 +52,10 @@ async function api(path, retry = true) {
     return api(path, false);
   }
   if (r.status === 401) throw kino.error("auth_required", "la credencial fue rechazada");
-  if (r.status === 404) throw kino.error("not_found", "la fuente respondió 404");
+  try { kino.log("playlatam " + path.split("?")[0] + " estado=" + r.status); } catch (e) {}
+  if (r.status === 404) throw kino.error("not_found", "la fuente respondió 404", { userMessage: "PlayLatam no tiene esa ruta (404): " + path.split("?")[0] });
   if (r.status === 429) throw kino.error("rate_limited");
-  if (!r.ok) throw kino.error("unavailable", "la fuente respondió " + r.status);
+  if (!r.ok) throw kino.error("unavailable", "la fuente respondió " + r.status, { userMessage: "PlayLatam respondió con error " + r.status + " en " + path.split("?")[0] + "." });
   return r.json();
 }
 
