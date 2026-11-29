@@ -1,7 +1,7 @@
 {
   "id": "playlatam",
-  "name": "PlayLatam",
-  "version": "1.0.9",
+  "name": "EpiX",
+  "version": "1.0.10",
   "apiVersion": 4,
   "entry": "plugin.js",
   "icon": "icon.png",
