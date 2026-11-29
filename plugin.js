@@ -82,6 +82,15 @@ const SECTION = { peliculas: "peliculas", series: "series", anime: "anime", infa
 
 export async function home() {
   const j = await api("/vod/inicio");
+  try {
+    const keys = Object.keys(j || {});
+    const f0 = Array.isArray(j && j.filas) ? j.filas[0] : null;
+    kino.log("playlatam inicio claves=" + keys.join(",") + " filas=" + (Array.isArray(j && j.filas) ? j.filas.length : "no-es-lista"));
+    if (f0) kino.log("playlatam fila0 claves=" + Object.keys(f0).join(",") + " items=" + (Array.isArray(f0.items) ? f0.items.length : "no-es-lista"));
+    const it0 = f0 && Array.isArray(f0.items) ? f0.items[0] : null;
+    if (it0) kino.log("playlatam item0=" + JSON.stringify(it0).slice(0, 400));
+    if (!f0) kino.log("playlatam inicio crudo=" + JSON.stringify(j).slice(0, 500));
+  } catch (e) {}
   const filas = (j.filas || []).filter((f) => Array.isArray(f.items) && f.items.length);
   const rows = [];
   for (const f of filas) {
@@ -98,6 +107,11 @@ export async function search(query) {
   const q = String(query.q || "").trim();
   if (!q) return [];
   const j = await api("/vod/buscar?q=" + enc(q));
+  try {
+    kino.log("playlatam buscar claves=" + Object.keys(j || {}).join(",") + " items=" + (Array.isArray(j && j.items) ? j.items.length : "no-es-lista"));
+    if (j && Array.isArray(j.items) && j.items[0]) kino.log("playlatam buscar item0=" + JSON.stringify(j.items[0]).slice(0, 400));
+    else kino.log("playlatam buscar crudo=" + JSON.stringify(j).slice(0, 500));
+  } catch (e) {}
   return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
 }
 
