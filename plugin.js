@@ -64,10 +64,12 @@ const fondo = (id) => BASE + "/vod/fondo/" + enc(id) + ".jpg";
 
 function item(x) {
   const serie = x.tipo === "serie";
-  const id = (serie ? "s|" : "p|") + x.id;
+  const ref = (serie ? "s|" : "p|") + x.id;
+  // El id de Kino solo admite letras, números y . _ ~ - ; el ref sí puede llevar "|".
+  const id = String(ref).replace(/[^A-Za-z0-9._~-]/g, "-").slice(0, 128);
   return {
     id,
-    ref: id,
+    ref,
     title: x.nombre,
     kind: serie ? "series" : "movie",
     year: x.anio || undefined,
@@ -97,7 +99,7 @@ export async function home() {
     const items = f.items.filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 20).map(item);
     if (!items.length) continue;
     const genre = SECTION[f.seccion] || (items[0].kind === "series" ? "series" : "peliculas");
-    rows.push({ id: "row:" + rows.length, title: f.titulo || f.seccion || "Destacados", genre, items });
+    rows.push({ id: "row-" + rows.length, title: f.titulo || f.seccion || "Destacados", genre, items });
     if (rows.length >= 20) break;
   }
   return rows;
