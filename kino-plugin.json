@@ -1,7 +1,7 @@
 {
   "id": "playlatam",
   "name": "PlayLatam",
-  "version": "1.0.6",
+  "version": "1.0.8",
   "apiVersion": 4,
   "entry": "plugin.js",
   "icon": "icon.png",
