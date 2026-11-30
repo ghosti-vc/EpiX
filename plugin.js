@@ -110,6 +110,12 @@ export async function episodes(ref) {
   const x = await api("/vod/titulo?id=" + enc(id));
   if (x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
   const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
+  try {
+    kino.log("playlatam titulo forma: " + forma(x));
+    const t0 = temporadas[0] || {};
+    kino.log("playlatam temporada forma: " + forma(t0));
+    kino.log("playlatam capitulo forma: " + forma((t0.capitulos || [])[0]));
+  } catch (e) {}
   const wanted = parts[2] ? Number(parts[2]) : null;
   const out = [];
   for (const t of temporadas) {
@@ -195,6 +201,7 @@ export async function resolve(ref) {
   await null; // nunca lances antes del primer await
   const t0 = Date.now();
   const id = String(ref).split("|")[1];
+  try { kino.log("playlatam resolve ref=" + String(ref).split("|")[0] + " id=" + String(id).slice(0, 40)); } catch (e) {}
   if (!id) throw kino.error("not_found", "ref sin id");
   const headers = { "User-Agent": UA };
 
@@ -232,7 +239,7 @@ export async function resolve(ref) {
   // Si perelman dice que todavía está preparando la lista, espera un poco y vuelve a preguntar
   // (máximo 2 veces y solo mientras queden más de 8 s de los 20 que da Kino).
   const sinLista = (o) => !o || urlsDe(o, "", 0, []).length === 0;
-  const pendiente = (o) => !!o && typeof o.estado === "string" && /prepar|proces|espera|pend|cola|gener|carg|intent/i.test(o.estado);
+  const pendiente = (o) => !!o && typeof o.estado === "string" && /prepar|proces|espera|pend|cola|gener|carg|intent|sin_respuesta/i.test(o.estado);
   for (let i = 0; i < 2 && sinLista(per) && pendiente(per) && Date.now() - t0 < 12000; i++) {
     await kino.sleep(3000);
     try {
@@ -282,6 +289,11 @@ export async function resolve(ref) {
     return stream;
   }
 
+  if (play && play.sin_xuper && !lento) {
+    throw kino.error("not_found", "sin copia (" + String(play.sin_xuper).slice(0, 40) + ")", {
+      userMessage: "PlayLatam no tiene ninguna copia de este título por ahora. Prueba con otro título o vuelve a intentarlo más tarde.",
+    });
+  }
   throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : "sin enlace reproducible", {
     userMessage: lento
       ? "PlayLatam está tardando mucho en responder; vuelve a intentarlo en un momento."
