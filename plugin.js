@@ -1,6 +1,4 @@
 const BASE = "https://playlatam.site";
-// Llave puesta directo en el código por ahora; más adelante se puede sellar con "secrets".
-const LLAVE = "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq";
 const UA = "Ranger/4.9.4-17294ac0";
 const HLS = "application/vnd.apple.mpegurl";
 const enc = encodeURIComponent;
@@ -29,7 +27,7 @@ async function cred() {
     if (c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
   }
   const r = await kino.fetch(BASE + "/registrar", {
-    headers: { "X-Llave": LLAVE, "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
+    headers: { "X-Llave": kino.secret("llave"), "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
   });
   try { kino.log("playlatam registrar estado=" + r.status); } catch (e) {}
   if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "registrar " + r.status, { userMessage: "PlayLatam rechazó la llave (registrar " + r.status + ")." });
