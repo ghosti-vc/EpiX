@@ -112,6 +112,7 @@ export async function episodes(ref) {
   const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
   try {
     kino.log("playlatam titulo forma: " + forma(x));
+    kino.log("playlatam titulo valores: disponible=" + x.disponible + " comprobado=" + x.comprobado + " temporada=" + x.temporada + " audio=" + String(x.audio).slice(0, 20) + " calidad=" + String(x.calidad).slice(0, 20) + " codec=" + String(x.codec).slice(0, 20));
     const t0 = temporadas[0] || {};
     kino.log("playlatam temporada forma: " + forma(t0));
     kino.log("playlatam capitulo forma: " + forma((t0.capitulos || [])[0]));
@@ -232,6 +233,8 @@ export async function resolve(ref) {
   // Diagnóstico: qué campos trae cada respuesta (sin URL completas).
   try {
     kino.log("playlatam play forma: " + forma(play));
+    if (play) kino.log("playlatam play valores: ok=" + play.ok + " tipo=" + String(play.tipo).slice(0, 20) + " servidor=" + play.servidor + " respaldo=" + play.respaldo + " propio=" + play.propio + " caduca=" + play.caduca + " audio=" + String(play.audio).slice(0, 20) + " calidad=" + String(play.calidad).slice(0, 20) + " codec=" + String(play.codec).slice(0, 20) + " cabeceras=" + Object.keys(play.cabeceras || {}).join(","));
+    if (per) kino.log("playlatam perelman valores: ok=" + per.ok + " estado=" + String(per.estado).slice(0, 40));
     kino.log("playlatam perelman forma: " + forma(per));
     kino.log("playlatam estado=" + String(per && per.estado).slice(0, 60) + " sin_xuper=" + String(play && play.sin_xuper).slice(0, 60));
   } catch (e) {}
