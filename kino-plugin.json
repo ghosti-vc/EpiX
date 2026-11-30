@@ -1,10 +1,9 @@
 {
   "id": "playlatam",
-  "name": "PlayLatam",
-  "version": "1.0.5",
-  "apiVersion": 4,
+  "name": "EpiX",
+  "version": "1.0.6",
+  "apiVersion": 6,
   "entry": "plugin.js",
-  "icon": "icon.png",
   "description": "Películas y series de PlayLatam, con su catálogo y sus reproductores.",
   "author": "Ghosti-vc",
   "hosts": [
@@ -17,15 +16,5 @@
     "episodes",
     "resolve",
     "download"
-  ],
-  "categories": [
-    "movies",
-    "series"
-  ],
-  "discoverable": true,
-  "color": "#E0393E",
-  "homepage": "https://github.com/ghosti-vc/EpiX",
-  "secrets": {
-    "llave": "kino-sealed:v1:-0JmQ4VHG8-Lts-YvHKUvkjkUKmnJAedesFyPUgLA3Cyq095OcBZkF-kOi7PmPG2LvrOwm-IZ_7DPmaM1QFcHOLWbpjVUGPEuojk9fQBlYv2_Pa77BPQSc5xktA"
-  }
+  ]
 }
