@@ -104,8 +104,11 @@ export async function search(query) {
 
 // ref de una serie: "s|ID" (primera temporada) o "s|ID|T" (la temporada T).
 // Devuelve los capítulos de UNA temporada y la lista de temporadas con la actual marcada.
+// /vod/titulo solo trae los capítulos de la primera temporada: para las demás se prueban
+// varias formas de pedirlos y el registro dice cuál funcionó.
 export async function episodes(ref) {
   await null; // nunca lances antes del primer await
+  const t0 = Date.now();
   const parts = String(ref).split("|");
   const id = parts[1];
   if (!id) throw kino.error("not_found", "ref sin id");
@@ -118,21 +121,58 @@ export async function episodes(ref) {
   // Sin temporada en el ref, se muestra la primera; Kino pide las demás con su ref.
   let wanted = parts[2] ? Number(parts[2]) : nums[0];
   if (!nums.includes(wanted)) wanted = nums[0];
-  const out = [];
-  for (const t of temporadas) {
-    if (Number(t.n) !== wanted) continue;
-    for (const c of t.capitulos || []) {
-      out.push({
-        season: Number(t.n),
-        number: Number(c.n),
-        ref: "e|" + c.id,
-        title: c.nombre || "Capítulo " + c.n,
-        still: fondo(c.id),
-        runtimeMinutes: c.duracion_min || undefined,
-      });
+
+  // Capítulos de la temporada n dentro de una respuesta: los de su entrada en "temporadas" o,
+  // si la respuesta es de esa temporada, los que vengan sueltos arriba.
+  const capsDe = (o, n) => {
+    const ts = Array.isArray(o && o.temporadas) ? o.temporadas : [];
+    const t = ts.find((q) => q && Number(q.n) === n);
+    if (t && Array.isArray(t.capitulos) && t.capitulos.length) return t.capitulos;
+    const marca = o && (o.temporada != null ? o.temporada : o.t != null ? o.t : o.season != null ? o.season : null);
+    if (o && Array.isArray(o.capitulos) && o.capitulos.length && Number(marca) === n) return o.capitulos;
+    return [];
+  };
+
+  let caps = capsDe(x, wanted);
+  let via = "titulo";
+  if (!caps.length) {
+    const E = enc(id), N = enc(String(wanted));
+    const variantes = [
+      ["titulo&temporada", "/vod/titulo?id=" + E + "&temporada=" + N],
+      ["titulo&t", "/vod/titulo?id=" + E + "&t=" + N],
+      ["titulo&season", "/vod/titulo?id=" + E + "&season=" + N],
+      ["titulo&n", "/vod/titulo?id=" + E + "&n=" + N],
+      ["temporada?n", "/vod/temporada?id=" + E + "&n=" + N],
+      ["temporada?temporada", "/vod/temporada?id=" + E + "&temporada=" + N],
+    ];
+    for (const [nombre, path] of variantes) {
+      if (Date.now() - t0 > 11000) break; // episodes tiene 20 s en total
+      try {
+        const y = await api(path);
+        const c = capsDe(y, wanted);
+        try { kino.log("playlatam prueba " + nombre + " -> capitulos=" + c.length + " claves=" + forma(y)); } catch (e) {}
+        if (c.length) { caps = c; via = nombre; break; }
+      } catch (e) {
+        if (e && e.code === "auth_required") throw e;
+        try { kino.log("playlatam prueba " + nombre + " falló: " + (e && e.code)); } catch (e2) {}
+      }
     }
   }
-  try { kino.log("playlatam episodios: temporadas=" + nums.join(",") + " mostrando=" + wanted + " capitulos=" + out.length); } catch (e) {}
+
+  try {
+    kino.log("playlatam titulo forma: " + forma(x));
+    kino.log("playlatam temporada " + wanted + " forma: " + forma(temporadas.find((t) => Number(t.n) === wanted)));
+    kino.log("playlatam episodios: temporadas=" + nums.join(",") + " mostrando=" + wanted + " capitulos=" + caps.length + " via=" + via);
+  } catch (e) {}
+
+  const out = caps.map((c) => ({
+    season: wanted,
+    number: Number(c.n),
+    ref: "e|" + c.id,
+    title: c.nombre || "Capítulo " + c.n,
+    still: fondo(c.id),
+    runtimeMinutes: c.duracion_min || undefined,
+  }));
   return {
     series: {
       title: x.nombre,
