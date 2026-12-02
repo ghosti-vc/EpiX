@@ -110,6 +110,13 @@ export async function episodes(ref) {
   const x = await api("/vod/titulo?id=" + enc(id));
   if (x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
   const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
+
+  // Diagnóstico: qué trae la API por temporada (solo claves y conteos).
+  try {
+    kino.log("playlatam titulo claves: " + Object.keys(x).join(",") +
+      " | temporadas: " + temporadas.map((t) => "n=" + t.n + " caps=" + (t.capitulos || []).length + " claves=" + Object.keys(t).join("/")).join(" ; "));
+  } catch (e) {}
+
   const wanted = parts[2] ? Number(parts[2]) : null;
   const out = [];
   for (const t of temporadas) {
@@ -140,7 +147,7 @@ export async function episodes(ref) {
       ref: "s|" + id + "|" + t.n,
       title: "Temporada " + t.n,
       number: Number(t.n),
-      current: wanted ? Number(t.n) === wanted : temporadas.length === 1,
+      current: wanted ? Number(t.n) === wanted : Number(t.n) === Number(temporadas[0].n),
     })),
   };
 }
