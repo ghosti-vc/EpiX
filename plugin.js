@@ -110,11 +110,15 @@ export async function search(query) {
   if (!q) return [];
   const j = await api("/vod/buscar?q=" + enc(q));
 
-  // Diagnóstico: cuántos resultados llegan y de qué tipo.
+  // Diagnóstico: cuántos resultados llegan, el total, la paginación y de qué tipo son.
   try {
     const tipos = {};
     (j.items || []).forEach((x) => { tipos[x.tipo] = (tipos[x.tipo] || 0) + 1; });
-    kino.log("playlatam buscar: claves=" + Object.keys(j).join(",") + " items=" + (j.items || []).length + " tipos=" + JSON.stringify(tipos));
+    kino.log("playlatam buscar: claves=" + Object.keys(j).join(",") + " items=" + (j.items || []).length +
+      " total=" + String(JSON.stringify(j.total)) +
+      " siguiente=" + String(JSON.stringify(j.siguiente)).slice(0, 80) +
+      " activo=" + String(JSON.stringify(j.activo)) +
+      " tipos=" + JSON.stringify(tipos));
   } catch (e) {}
 
   return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
@@ -359,4 +363,4 @@ export async function resolve(ref) {
           ? "PlayLatam todavía está subiendo este capítulo; vuelve a intentarlo en un minuto."
           : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
   });
-} 
+}
