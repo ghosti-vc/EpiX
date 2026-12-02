@@ -27,10 +27,7 @@ async function cred() {
     if (c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
   }
   const r = await kino.fetch(BASE + "/registrar", {
-    headers: {
-      "X-Llave": kino.secret("llave"), "X-Aparato": aparato(), "X-App-Version": "7.34",
-      "Accept": "*/*", "User-Agent": UA, "Referer": BASE + "/", "Origin": BASE,
-    },
+    headers: { "X-Llave": kino.secret("llave"), "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
   });
   try { kino.log("playlatam registrar estado=" + r.status); } catch (e) {}
   if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "registrar " + r.status, { userMessage: "PlayLatam rechazó la llave (registrar " + r.status + ")." });
@@ -46,22 +43,13 @@ async function cred() {
 async function api(path, retry = true) {
   const c = await cred();
   const r = await kino.fetch(BASE + path, {
-    headers: {
-      "X-Cred": c, "X-Aparato": aparato(), "X-App-Version": "7.34",
-      "Accept": "application/json", "User-Agent": UA,
-      "Referer": BASE + "/", "Origin": BASE,
-    },
+    headers: { "X-Cred": c, "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "application/json", "User-Agent": UA },
   });
-  if ((r.status === 401 || r.status === 403) && retry) {
+  if (r.status === 401 && retry) {
     kino.storage.remove("cred");
     return api(path, false);
   }
-  if (r.status === 401 || r.status === 403) {
-    try { kino.log("playlatam " + r.status + " cuerpo: " + (await r.text()).slice(0, 300)); } catch (e) {}
-    throw kino.error("auth_required", "credencial rechazada " + r.status, {
-      userMessage: "PlayLatam rechazó la credencial (" + r.status + ") en " + path.split("?")[0] + ".",
-    });
-  }
+  if (r.status === 401) throw kino.error("auth_required", "la credencial fue rechazada");
   try { kino.log("playlatam " + path.split("?")[0] + " estado=" + r.status); } catch (e) {}
   if (r.status === 404) throw kino.error("not_found", "la fuente respondió 404", { userMessage: "PlayLatam no tiene esa ruta (404): " + path.split("?")[0] });
   if (r.status === 429) throw kino.error("rate_limited");
@@ -110,24 +98,8 @@ export async function search(query) {
   await null; // nunca lances antes del primer await
   const q = String(query.q || "").trim();
   if (!q) return [];
-  try {
-    const j = await api("/vod/buscar?q=" + enc(q));
-    return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
-  } catch (e) {
-    if (e && e.code === "auth_required") throw e;
-    // Respaldo: si la ruta falla, filtra el inicio por título.
-    const n = q.toLowerCase();
-    const vistos = new Set();
-    const filas = await home();
-    return filas
-      .flatMap((f) => f.items)
-      .filter((x) => {
-        if (vistos.has(x.ref) || !String(x.title || "").toLowerCase().includes(n)) return false;
-        vistos.add(x.ref);
-        return true;
-      })
-      .slice(0, 100);
-  }
+  const j = await api("/vod/buscar?q=" + enc(q));
+  return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
 }
 
 export async function episodes(ref) {
@@ -136,12 +108,8 @@ export async function episodes(ref) {
   const id = parts[1];
   if (!id) throw kino.error("not_found", "ref sin id");
   const x = await api("/vod/titulo?id=" + enc(id));
-  if (x.tipo && x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
-  const temporadas = Array.isArray(x.temporadas) && x.temporadas.length
-    ? x.temporadas
-    : Array.isArray(x.capitulos) && x.capitulos.length
-      ? [{ n: 1, capitulos: x.capitulos }]
-      : [];
+  if (x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
+  const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
   const wanted = parts[2] ? Number(parts[2]) : null;
   const out = [];
   for (const t of temporadas) {
@@ -152,7 +120,7 @@ export async function episodes(ref) {
         number: Number(c.n),
         ref: "e|" + c.id,
         title: c.nombre || "Capítulo " + c.n,
-        still: c.cartel || fondo(id),
+        still: fondo(c.id),
         runtimeMinutes: c.duracion_min || undefined,
       });
     }
@@ -226,22 +194,8 @@ const mimeDe = (u) => (/\.m3u8(\?|$)/i.test(u) ? HLS : /\.mp4(\?|$)/i.test(u) ? 
 export async function resolve(ref) {
   await null; // nunca lances antes del primer await
   const t0 = Date.now();
-  const parts = String(ref).split("|");
-  const tipo = parts[0];
-  let id = parts[1];
+  const id = String(ref).split("|")[1];
   if (!id) throw kino.error("not_found", "ref sin id");
-
-  // Si el ref es de serie (sin capítulo), se resuelve su primer capítulo disponible.
-  if (tipo === "s") {
-    const r = await api("/vod/titulo?id=" + enc(id));
-    const t = (r.temporadas || []).find((x) => (x.capitulos || []).length);
-    const c = t && (t.capitulos || [])[0];
-    if (!c || !c.id) throw kino.error("not_found", "la serie no tiene capítulos", {
-      userMessage: "Esta serie no tiene capítulos publicados.",
-    });
-    id = c.id;
-  }
-
   const headers = { "User-Agent": UA };
 
   // Una sola credencial primero (evita registrar dos veces) y luego las dos peticiones a la vez:
@@ -266,7 +220,7 @@ export async function resolve(ref) {
       }
     }
   }
-  const subtitles = play ? subs(play.subtitulos_url, play.subtitulos).map((s) => ({ ...s, headers })) : [];
+  const subtitles = play ? subs(play.subtitulos_url, play.subtitulos) : [];
 
   // Diagnóstico: qué campos trae cada respuesta (sin URL completas).
   try {
@@ -295,4 +249,42 @@ export async function resolve(ref) {
   if (per && typeof per.lista === "string" && /^https?:\/\//i.test(per.lista) && !esLocal(per.lista)) hls = per.lista;
   if (!hls && per) {
     const c = urlsDe(per, "", 0, []);
-    const m = c.find((x) =>
+    const m = c.find((x) => /\.m3u8(\?|$)/i.test(x.url)) || c[0];
+    if (m) hls = m.url;
+  }
+
+  // 2) El enlace directo de play: su campo "url"; si es local, cualquier otro enlace público que traiga.
+  let directo = null;
+  if (play && typeof play.url === "string" && /^https?:\/\//i.test(play.url) && !esLocal(play.url)) directo = play.url;
+  if (!directo && play) {
+    const c = urlsDe(play, "", 0, []).filter((x) => !/subtitulo/i.test(x.key) && !/alternativ/i.test(x.key));
+    const m = c.find((x) => /\.m3u8(\?|$)/i.test(x.url)) || c[0];
+    if (m) directo = m.url;
+  }
+
+  // 3) Todas las copias juntas: la primera es la principal y el resto van como alternativas.
+  // Kino pasa solo a la siguiente si una no se puede abrir o ya no existe (404, 403, códec).
+  const copias = [];
+  const agrega = (label, url) => {
+    if (url && !esLocal(url) && !copias.some((x) => x.url === url)) {
+      copias.push({ label, url, mime: mimeDe(url), headers });
+    }
+  };
+  agrega("HLS", hls);
+  agrega("Directo", directo);
+  alternatives.forEach((a) => agrega(a.label, a.url));
+  if (copias.length) {
+    const principal = copias[0];
+    const stream = { url: principal.url, mime: principal.mime, headers, label: principal.label };
+    if (subtitles.length) stream.subtitles = subtitles;
+    if (copias.length > 1) stream.alternatives = copias.slice(1, 9);
+    try { kino.log("playlatam copias=" + copias.length + " principal=" + principal.label); } catch (e) {}
+    return stream;
+  }
+
+  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : "sin enlace reproducible", {
+    userMessage: lento
+      ? "PlayLatam está tardando mucho en responder; vuelve a intentarlo en un momento."
+      : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
+  });
+}
