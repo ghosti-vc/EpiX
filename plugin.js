@@ -83,6 +83,16 @@ const SECTION = { peliculas: "peliculas", series: "series", anime: "anime", infa
 export async function home() {
   const j = await api("/vod/inicio");
   const filas = (j.filas || []).filter((f) => Array.isArray(f.items) && f.items.length);
+
+  // Diagnóstico: qué trae el inicio (claves, filas y tipos de contenido).
+  try {
+    kino.log("playlatam inicio claves: " + Object.keys(j).join(",") + " | filas=" + (j.filas || []).length);
+    kino.log("playlatam inicio filas: " + (j.filas || []).map((f) => String(f.seccion || "?") + ":" + String(f.titulo || "?") + "(" + (Array.isArray(f.items) ? f.items.length : 0) + ")").join(" ; "));
+    const tipos = {};
+    (j.filas || []).forEach((f) => (f.items || []).forEach((x) => { tipos[x.tipo] = (tipos[x.tipo] || 0) + 1; }));
+    kino.log("playlatam inicio tipos: " + JSON.stringify(tipos));
+  } catch (e) {}
+
   const rows = [];
   for (const f of filas) {
     const items = f.items.filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 20).map(item);
@@ -99,6 +109,14 @@ export async function search(query) {
   const q = String(query.q || "").trim();
   if (!q) return [];
   const j = await api("/vod/buscar?q=" + enc(q));
+
+  // Diagnóstico: cuántos resultados llegan y de qué tipo.
+  try {
+    const tipos = {};
+    (j.items || []).forEach((x) => { tipos[x.tipo] = (tipos[x.tipo] || 0) + 1; });
+    kino.log("playlatam buscar: claves=" + Object.keys(j).join(",") + " items=" + (j.items || []).length + " tipos=" + JSON.stringify(tipos));
+  } catch (e) {}
+
   return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
 }
 
@@ -258,6 +276,7 @@ export async function resolve(ref) {
   const play = rPlay.status === "fulfilled" ? rPlay.value : null;
   let per = rPer.status === "fulfilled" ? rPer.value : null;
   const lento = [rPlay, rPer].some((r) => r.status === "rejected" && r.reason && r.reason.code === "timeout");
+  const limitado = [rPlay, rPer].some((r) => r.status === "rejected" && r.reason && r.reason.code === "rate_limited");
 
   const alternatives = [];
   if (play) {
@@ -276,11 +295,12 @@ export async function resolve(ref) {
     kino.log("playlatam estado=" + String(per && per.estado).slice(0, 60) + " sin_xuper=" + String(play && play.sin_xuper).slice(0, 60));
   } catch (e) {}
 
-  // Si perelman dice que todavía está preparando la lista, espera un poco y vuelve a preguntar
-  // (máximo 2 veces y solo mientras queden más de 8 s de los 20 que da Kino).
+  // Si perelman dice que todavía está preparando la lista (en cola, preparando, subiendo...),
+  // espera un poco y vuelve a preguntar: hasta 6 veces y solo mientras pasen menos de 13 s
+  // de los 20 que da Kino.
   const sinLista = (o) => !o || urlsDe(o, "", 0, []).length === 0;
-  const pendiente = (o) => !!o && typeof o.estado === "string" && /prepar|proces|espera|pend|cola|gener|carg|intent/i.test(o.estado);
-  for (let i = 0; i < 2 && sinLista(per) && pendiente(per) && Date.now() - t0 < 12000; i++) {
+  const pendiente = (o) => !!o && typeof o.estado === "string" && /prepar|proces|espera|pend|cola|gener|carg|intent|subi/i.test(o.estado);
+  for (let i = 0; i < 6 && sinLista(per) && pendiente(per) && Date.now() - t0 < 13000; i++) {
     await kino.sleep(3000);
     try {
       per = await api("/vod/perelman?id=" + enc(id));
@@ -330,12 +350,13 @@ export async function resolve(ref) {
   }
 
   const preparando = pendiente(per) || (per && typeof per.estado === "string" && /sin_respuesta/i.test(per.estado));
-  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : preparando ? "capítulo en preparación" : "sin enlace reproducible", {
+  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : limitado ? "demasiadas peticiones" : preparando ? "capítulo en preparación" : "sin enlace reproducible", {
     userMessage: lento
       ? "PlayLatam está tardando mucho en responder; vuelve a intentarlo en un momento."
-      : preparando
-        ? "PlayLatam está preparando este capítulo; vuelve a intentarlo en unos segundos."
-        : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
+      : limitado
+        ? "PlayLatam está limitando las peticiones; espera unos segundos e inténtalo otra vez."
+        : preparando
+          ? "PlayLatam todavía está subiendo este capítulo; vuelve a intentarlo en un minuto."
+          : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
   });
 }
- 
