@@ -102,6 +102,8 @@ export async function search(query) {
   return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
 }
 
+const capsDe = (t) => (t && Array.isArray(t.capitulos) ? t.capitulos : []);
+
 export async function episodes(ref) {
   await null; // nunca lances antes del primer await
   const parts = String(ref).split("|");
@@ -110,28 +112,46 @@ export async function episodes(ref) {
   const x = await api("/vod/titulo?id=" + enc(id));
   if (x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
   const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
-
-  // Diagnóstico: qué trae la API por temporada (solo claves y conteos).
-  try {
-    kino.log("playlatam titulo claves: " + Object.keys(x).join(",") +
-      " | temporadas: " + temporadas.map((t) => "n=" + t.n + " caps=" + (t.capitulos || []).length + " claves=" + Object.keys(t).join("/")).join(" ; "));
-  } catch (e) {}
-
   const wanted = parts[2] ? Number(parts[2]) : null;
-  const out = [];
-  for (const t of temporadas) {
-    if (wanted && Number(t.n) !== wanted) continue;
-    for (const c of t.capitulos || []) {
-      out.push({
-        season: Number(t.n),
-        number: Number(c.n),
-        ref: "e|" + c.id,
-        title: c.nombre || "Capítulo " + c.n,
-        still: fondo(c.id),
-        runtimeMinutes: c.duracion_min || undefined,
-      });
+
+  // La API solo trae los capítulos de UNA temporada (la cargada); las demás vienen con n e id.
+  const cargada = temporadas.find((t) => capsDe(t).length);
+  const target = wanted
+    ? temporadas.find((t) => Number(t.n) === wanted)
+    : cargada || temporadas[0];
+
+  let lista = target ? capsDe(target) : [];
+  const tn = target ? Number(target.n) : null;
+
+  // Si la temporada pedida llegó sin capítulos, se pide por su propio id.
+  if (target && !lista.length && target.id) {
+    try {
+      const y = await api("/vod/titulo?id=" + enc(target.id));
+      const yts = Array.isArray(y.temporadas) ? y.temporadas : [];
+      const exacta = yts.find((t) => Number(t.n) === tn && capsDe(t).length);
+      lista = exacta ? capsDe(exacta) : capsDe(y);
+      kino.log("playlatam temporada " + tn + " por id: caps=" + lista.length +
+        " exacta=" + !!exacta + " claves=" + Object.keys(y).join(","));
+    } catch (e) {
+      if (e && e.code === "auth_required") throw e;
+      try { kino.log("playlatam temporada " + tn + " por id falló: " + (e && e.code)); } catch (e2) {}
     }
   }
+  // Último recurso: capítulos sueltos en la raíz de la respuesta original.
+  if (!lista.length && !wanted) lista = capsDe(x);
+
+  const out = [];
+  for (const c of lista) {
+    out.push({
+      season: tn,
+      number: Number(c.n),
+      ref: "e|" + c.id,
+      title: c.nombre || "Capítulo " + c.n,
+      still: fondo(c.id),
+      runtimeMinutes: c.duracion_min || undefined,
+    });
+  }
+
   return {
     series: {
       title: x.nombre,
@@ -147,7 +167,7 @@ export async function episodes(ref) {
       ref: "s|" + id + "|" + t.n,
       title: "Temporada " + t.n,
       number: Number(t.n),
-      current: wanted ? Number(t.n) === wanted : Number(t.n) === Number(temporadas[0].n),
+      current: Number(t.n) === tn,
     })),
   };
 }
@@ -270,28 +290,4 @@ export async function resolve(ref) {
   }
 
   // 3) Todas las copias juntas: la primera es la principal y el resto van como alternativas.
-  // Kino pasa solo a la siguiente si una no se puede abrir o ya no existe (404, 403, códec).
-  const copias = [];
-  const agrega = (label, url) => {
-    if (url && !esLocal(url) && !copias.some((x) => x.url === url)) {
-      copias.push({ label, url, mime: mimeDe(url), headers });
-    }
-  };
-  agrega("HLS", hls);
-  agrega("Directo", directo);
-  alternatives.forEach((a) => agrega(a.label, a.url));
-  if (copias.length) {
-    const principal = copias[0];
-    const stream = { url: principal.url, mime: principal.mime, headers, label: principal.label };
-    if (subtitles.length) stream.subtitles = subtitles;
-    if (copias.length > 1) stream.alternatives = copias.slice(1, 9);
-    try { kino.log("playlatam copias=" + copias.length + " principal=" + principal.label); } catch (e) {}
-    return stream;
-  }
-
-  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : "sin enlace reproducible", {
-    userMessage: lento
-      ? "PlayLatam está tardando mucho en responder; vuelve a intentarlo en un momento."
-      : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
-  });
-}
+  // Kino pasa solo a la siguiente si una no se puede abri
