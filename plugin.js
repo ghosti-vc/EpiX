@@ -110,4 +110,181 @@ export async function episodes(ref) {
   const x = await api("/vod/titulo?id=" + enc(id));
   if (x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
   const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
-  const wanted = parts[2] ? Number(parts[2]) :
+  const wanted = parts[2] ? Number(parts[2]) : null;
+  const out = [];
+  for (const t of temporadas) {
+    if (wanted && Number(t.n) !== wanted) continue;
+    for (const c of t.capitulos || []) {
+      out.push({
+        season: Number(t.n),
+        number: Number(c.n),
+        ref: "e|" + c.id,
+        title: c.nombre || "Capítulo " + c.n,
+        still: fondo(c.id),
+        runtimeMinutes: c.duracion_min || undefined,
+      });
+    }
+  }
+  return {
+    series: {
+      title: x.nombre,
+      overview: x.sinopsis,
+      poster: x.cartel || cartel(id),
+      backdrop: x.fondo || fondo(id),
+      genres: genresOf(x.generos),
+      year: x.anio || undefined,
+    },
+    episodes: out,
+    seasons: temporadas.map((t) => ({
+      id: "s" + t.n,
+      ref: "s|" + id + "|" + t.n,
+      title: "Temporada " + t.n,
+      number: Number(t.n),
+      current: wanted ? Number(t.n) === wanted : temporadas.length === 1,
+    })),
+  };
+}
+
+function subs(list, langs) {
+  const out = [];
+  for (let i = 0; i < (list || []).length; i++) {
+    const u = String(list[i] || "");
+    if (!u) continue;
+    const url = u.startsWith("http") ? u : BASE + (u.startsWith("/") ? u : "/" + u);
+    out.push({ lang: (langs || [])[i] || "es", url, format: /\.vtt(\?|$)/.test(url) ? "vtt" : "srt" });
+  }
+  return out;
+}
+
+// ---- Ayudas de resolve ------------------------------------------------------------------------
+
+const esLocal = (u) => /^https?:\/\/(127\.|localhost|0\.0\.0\.0|10\.|192\.168\.)/i.test(u);
+
+// Junta todas las URL http(s) que haya en la respuesta, a cualquier profundidad (hasta 4 niveles).
+function urlsDe(o, key, depth, out) {
+  if (depth > 4 || o == null) return out;
+  if (typeof o === "string") {
+    if (/^https?:\/\//i.test(o) && !esLocal(o)) out.push({ key, url: o });
+  } else if (Array.isArray(o)) {
+    o.forEach((v, i) => urlsDe(v, key + "[" + i + "]", depth + 1, out));
+  } else if (typeof o === "object") {
+    Object.keys(o).forEach((k) => urlsDe(o[k], key ? key + "." + k : k, depth + 1, out));
+  }
+  return out;
+}
+
+// Descripción segura para el registro: solo claves y el host de cada URL, nunca la URL completa.
+function forma(o) {
+  try {
+    if (o == null || typeof o !== "object") return String(typeof o);
+    return Object.keys(o).map((k) => {
+      const v = o[k];
+      if (typeof v === "string" && /^https?:\/\//i.test(v)) {
+        const host = /^https?:\/\/([^/]+)/i.exec(v);
+        return k + "=url(" + (host ? host[1] : "?") + (esLocal(v) ? ",local" : "") + ")";
+      }
+      if (Array.isArray(v)) return k + "=lista(" + v.length + ")";
+      return k + "=" + (v && typeof v === "object" ? "objeto" : typeof v);
+    }).join(", ");
+  } catch (e) { return "?"; }
+}
+
+const mimeDe = (u) => (/\.m3u8(\?|$)/i.test(u) ? HLS : /\.mp4(\?|$)/i.test(u) ? "video/mp4" : "video/mp2t");
+
+export async function resolve(ref) {
+  await null; // nunca lances antes del primer await
+  const t0 = Date.now();
+  const id = String(ref).split("|")[1];
+  if (!id) throw kino.error("not_found", "ref sin id");
+  const headers = { "User-Agent": UA };
+
+  // Una sola credencial primero (evita registrar dos veces) y luego las dos peticiones a la vez:
+  // la espera es la de la más lenta, no la suma de las dos (resolve tiene 20 s en total).
+  await cred();
+  const [rPlay, rPer] = await Promise.allSettled([
+    api("/vod/play?id=" + enc(id)),
+    api("/vod/perelman?id=" + enc(id)),
+  ]);
+  for (const r of [rPlay, rPer]) {
+    if (r.status === "rejected" && r.reason && r.reason.code === "auth_required") throw r.reason;
+  }
+  const play = rPlay.status === "fulfilled" ? rPlay.value : null;
+  let per = rPer.status === "fulfilled" ? rPer.value : null;
+  const lento = [rPlay, rPer].some((r) => r.status === "rejected" && r.reason && r.reason.code === "timeout");
+
+  const alternatives = [];
+  if (play) {
+    for (const a of play.alternativas || []) {
+      if (a && a.url && !esLocal(a.url)) {
+        alternatives.push({ label: "Servidor " + (alternatives.length + 2), url: a.url, mime: "video/mp2t", headers });
+      }
+    }
+  }
+  const subtitles = play ? subs(play.subtitulos_url, play.subtitulos) : [];
+
+  // Diagnóstico: qué campos trae cada respuesta (sin URL completas).
+  try {
+    kino.log("playlatam play forma: " + forma(play));
+    kino.log("playlatam perelman forma: " + forma(per));
+    kino.log("playlatam estado=" + String(per && per.estado).slice(0, 60) + " sin_xuper=" + String(play && play.sin_xuper).slice(0, 60));
+  } catch (e) {}
+
+  // Si perelman dice que todavía está preparando la lista, espera un poco y vuelve a preguntar
+  // (máximo 2 veces y solo mientras queden más de 8 s de los 20 que da Kino).
+  const sinLista = (o) => !o || urlsDe(o, "", 0, []).length === 0;
+  const pendiente = (o) => !!o && typeof o.estado === "string" && /prepar|proces|espera|pend|cola|gener|carg|intent/i.test(o.estado);
+  for (let i = 0; i < 2 && sinLista(per) && pendiente(per) && Date.now() - t0 < 12000; i++) {
+    await kino.sleep(3000);
+    try {
+      per = await api("/vod/perelman?id=" + enc(id));
+      kino.log("playlatam perelman reintento " + (i + 1) + " estado=" + String(per && per.estado).slice(0, 60));
+    } catch (e) {
+      if (e && e.code === "auth_required") throw e;
+      break;
+    }
+  }
+
+  // 1) La lista HLS de perelman: primero su campo "lista"; si no, cualquier .m3u8 que traiga.
+  let hls = null;
+  if (per && typeof per.lista === "string" && /^https?:\/\//i.test(per.lista) && !esLocal(per.lista)) hls = per.lista;
+  if (!hls && per) {
+    const c = urlsDe(per, "", 0, []);
+    const m = c.find((x) => /\.m3u8(\?|$)/i.test(x.url)) || c[0];
+    if (m) hls = m.url;
+  }
+
+  // 2) El enlace directo de play: su campo "url"; si es local, cualquier otro enlace público que traiga.
+  let directo = null;
+  if (play && typeof play.url === "string" && /^https?:\/\//i.test(play.url) && !esLocal(play.url)) directo = play.url;
+  if (!directo && play) {
+    const c = urlsDe(play, "", 0, []).filter((x) => !/subtitulo/i.test(x.key) && !/alternativ/i.test(x.key));
+    const m = c.find((x) => /\.m3u8(\?|$)/i.test(x.url)) || c[0];
+    if (m) directo = m.url;
+  }
+
+  // 3) Todas las copias juntas: la primera es la principal y el resto van como alternativas.
+  // Kino pasa solo a la siguiente si una no se puede abrir o ya no existe (404, 403, códec).
+  const copias = [];
+  const agrega = (label, url) => {
+    if (url && !esLocal(url) && !copias.some((x) => x.url === url)) {
+      copias.push({ label, url, mime: mimeDe(url), headers });
+    }
+  };
+  agrega("HLS", hls);
+  agrega("Directo", directo);
+  alternatives.forEach((a) => agrega(a.label, a.url));
+  if (copias.length) {
+    const principal = copias[0];
+    const stream = { url: principal.url, mime: principal.mime, headers, label: principal.label };
+    if (subtitles.length) stream.subtitles = subtitles;
+    if (copias.length > 1) stream.alternatives = copias.slice(1, 9);
+    try { kino.log("playlatam copias=" + copias.length + " principal=" + principal.label); } catch (e) {}
+    return stream;
+  }
+
+  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : "sin enlace reproducible", {
+    userMessage: lento
+      ? "PlayLatam está tardando mucho en responder; vuelve a intentarlo en un momento."
+      : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
+  });
+}
