@@ -102,6 +102,8 @@ export async function search(query) {
   return (j.items || []).filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
 }
 
+// ref de una serie: "s|ID" (primera temporada) o "s|ID|T" (la temporada T).
+// Devuelve los capítulos de UNA temporada y la lista de temporadas con la actual marcada.
 export async function episodes(ref) {
   await null; // nunca lances antes del primer await
   const parts = String(ref).split("|");
@@ -109,11 +111,16 @@ export async function episodes(ref) {
   if (!id) throw kino.error("not_found", "ref sin id");
   const x = await api("/vod/titulo?id=" + enc(id));
   if (x.tipo !== "serie") throw kino.error("not_found", "no es una serie");
-  const temporadas = Array.isArray(x.temporadas) ? x.temporadas : [];
-  const wanted = parts[2] ? Number(parts[2]) : null;
+  const temporadas = (Array.isArray(x.temporadas) ? x.temporadas : [])
+    .filter((t) => t && Number.isFinite(Number(t.n)))
+    .sort((a, b) => Number(a.n) - Number(b.n));
+  const nums = temporadas.map((t) => Number(t.n));
+  // Sin temporada en el ref, se muestra la primera; Kino pide las demás con su ref.
+  let wanted = parts[2] ? Number(parts[2]) : nums[0];
+  if (!nums.includes(wanted)) wanted = nums[0];
   const out = [];
   for (const t of temporadas) {
-    if (wanted && Number(t.n) !== wanted) continue;
+    if (Number(t.n) !== wanted) continue;
     for (const c of t.capitulos || []) {
       out.push({
         season: Number(t.n),
@@ -125,6 +132,7 @@ export async function episodes(ref) {
       });
     }
   }
+  try { kino.log("playlatam episodios: temporadas=" + nums.join(",") + " mostrando=" + wanted + " capitulos=" + out.length); } catch (e) {}
   return {
     series: {
       title: x.nombre,
@@ -140,7 +148,7 @@ export async function episodes(ref) {
       ref: "s|" + id + "|" + t.n,
       title: "Temporada " + t.n,
       number: Number(t.n),
-      current: wanted ? Number(t.n) === wanted : temporadas.length === 1,
+      current: Number(t.n) === wanted,
     })),
   };
 }
