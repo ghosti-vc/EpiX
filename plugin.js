@@ -135,6 +135,7 @@ export async function episodes(ref) {
 
   let caps = capsDe(x, wanted);
   let via = "titulo";
+  let fallo = null;
   if (!caps.length) {
     // Cada temporada trae su propio "id": pedir /vod/titulo con ese id devuelve esa temporada.
     const tSel = temporadas.find((t) => Number(t.n) === wanted);
@@ -146,9 +147,15 @@ export async function episodes(ref) {
         try { kino.log("playlatam temporada por id -> capitulos=" + c.length + " temporada=" + (y && y.temporada)); } catch (e) {}
         if (c.length) { caps = c; via = "id de temporada"; }
       } catch (e) {
+        fallo = e;
         try { kino.log("playlatam temporada por id falló: " + (e && e.code)); } catch (e2) {}
       }
     }
+  }
+  if (!caps.length && fallo) {
+    throw kino.error("unavailable", "no se pudo leer la temporada " + wanted, {
+      userMessage: "PlayLatam tardó en responder con esta temporada; vuelve a intentarlo en un momento.",
+    });
   }
 
   try {
@@ -322,9 +329,12 @@ export async function resolve(ref) {
     return stream;
   }
 
-  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : "sin enlace reproducible", {
+  const preparando = pendiente(per) || (per && typeof per.estado === "string" && /sin_respuesta/i.test(per.estado));
+  throw kino.error("unavailable", lento ? "el sitio tardó demasiado" : preparando ? "capítulo en preparación" : "sin enlace reproducible", {
     userMessage: lento
       ? "PlayLatam está tardando mucho en responder; vuelve a intentarlo en un momento."
-      : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
+      : preparando
+        ? "PlayLatam está preparando este capítulo; vuelve a intentarlo en unos segundos."
+        : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
   });
 }
