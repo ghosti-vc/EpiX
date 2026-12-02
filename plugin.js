@@ -84,18 +84,19 @@ export async function home() {
   const j = await api("/vod/inicio");
   const filas = (j.filas || []).filter((f) => Array.isArray(f.items) && f.items.length);
 
-  // Diagnóstico: qué trae el inicio (claves, filas y tipos de contenido).
+  // Diagnóstico: qué trae el inicio (claves, filas, tipos y la clave "secciones").
   try {
     kino.log("playlatam inicio claves: " + Object.keys(j).join(",") + " | filas=" + (j.filas || []).length);
     kino.log("playlatam inicio filas: " + (j.filas || []).map((f) => String(f.seccion || "?") + ":" + String(f.titulo || "?") + "(" + (Array.isArray(f.items) ? f.items.length : 0) + ")").join(" ; "));
     const tipos = {};
     (j.filas || []).forEach((f) => (f.items || []).forEach((x) => { tipos[x.tipo] = (tipos[x.tipo] || 0) + 1; }));
     kino.log("playlatam inicio tipos: " + JSON.stringify(tipos));
+    kino.log("playlatam inicio secciones: " + String(JSON.stringify(j.secciones)).slice(0, 600));
   } catch (e) {}
 
   const rows = [];
   for (const f of filas) {
-    const items = f.items.filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 20).map(item);
+    const items = f.items.filter((x) => x.tipo === "pelicula" || x.tipo === "serie").slice(0, 100).map(item);
     if (!items.length) continue;
     const genre = SECTION[f.seccion] || (items[0].kind === "series" ? "series" : "peliculas");
     rows.push({ id: "row-" + rows.length, title: f.titulo || f.seccion || "Destacados", genre, items });
