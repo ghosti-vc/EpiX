@@ -359,4 +359,4 @@ export async function resolve(ref) {
           ? "PlayLatam todavía está subiendo este capítulo; vuelve a intentarlo en un minuto."
           : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
   });
-}
+} 
