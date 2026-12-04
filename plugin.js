@@ -1,5 +1,4 @@
 const BASES = ["https://playlatam.site", "https://api.entrada-sur.workers.dev"];
-const LLAVE_FIJA = "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq";
 const UA = "Ranger/4.9.4-17294ac0";
 const HLS = "application/vnd.apple.mpegurl";
 const enc = encodeURIComponent;
@@ -14,12 +13,9 @@ const GENRES = {
 const genresOf = (list) =>
   [...new Set((list || []).map((g) => GENRES[String(g).toLowerCase()]).filter(Boolean))].slice(0, 5);
 
+// La llave va sellada en kino-plugin.json (secreto "llave").
 function llave() {
-  try {
-    const s = kino.secret("llave");
-    if (s) return s;
-  } catch (e) {}
-  return LLAVE_FIJA;
+  return kino.secret("llave");
 }
 
 function marca() {
@@ -70,7 +66,8 @@ async function cred() {
   if (saved) {
     try {
       const c = JSON.parse(saved);
-      if (c && c.cred && c.ap === aparato() && c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
+      const inventada = c && !c.ap && /^[0-9a-f]{32}$/.test(String(c.cred));
+      if (c && c.cred && !inventada && c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
     } catch (e) {}
   }
   try {
