@@ -21,17 +21,22 @@ function aparato() {
 }
 
 async function pedir(url, headers, retry) {
-  const esperas = retry ? [1200, 2500, 5000] : [];
-  for (let i = 0; ; i++) {
-    try {
-      const r = await kino.fetch(url, { headers });
-      if (r.status < 500 || i >= esperas.length) return r;
-    } catch (e) {
-      const m = String((e && (e.code || e.message)) || e);
-      if (i >= esperas.length || !/network|protocol|reset|eof|timeout/i.test(m)) throw e;
+  let r;
+  try {
+    r = await kino.fetch(url, { headers });
+  } catch (e) {
+    const m = String((e && (e.code || e.message)) || e);
+    if (retry && /network|protocol|reset|eof|timeout/i.test(m)) {
+      await kino.sleep(1200);
+      return kino.fetch(url, { headers });
     }
-    await kino.sleep(esperas[i]);
+    throw e;
   }
+  if (retry && r.status >= 500) {
+    await kino.sleep(1500);
+    return kino.fetch(url, { headers });
+  }
+  return r;
 }
 
 async function cred() {
