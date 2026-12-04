@@ -14,30 +14,29 @@ const GENRES = {
 const genresOf = (list) =>
   [...new Set((list || []).map((g) => GENRES[String(g).toLowerCase()]).filter(Boolean))].slice(0, 5);
 
-function nuevoAparato() {
-  const a = kino.crypto.uuid().replace(/-/g, "").slice(0, 8);
-  kino.storage.set("aparato", a);
-  return a;
-}
-
 function aparato() {
   let a = kino.storage.get("aparato");
-  if (!a) a = nuevoAparato();
+  if (!a) kino.storage.set("aparato", (a = kino.crypto.uuid().replace(/-/g, "").slice(0, 8)));
   return a;
 }
 
 async function pedir(url, headers, retry) {
-  const esperas = retry ? [1200, 2500, 5000] : [];
-  for (let i = 0; ; i++) {
-    try {
-      const r = await kino.fetch(url, { headers });
-      if (r.status < 500 || i >= esperas.length) return r;
-    } catch (e) {
-      const m = String((e && (e.code || e.message)) || e);
-      if (i >= esperas.length || !/network|protocol|reset|eof|timeout/i.test(m)) throw e;
+  let r;
+  try {
+    r = await kino.fetch(url, { headers });
+  } catch (e) {
+    const m = String((e && (e.code || e.message)) || e);
+    if (retry && /network|protocol|reset|eof|timeout/i.test(m)) {
+      await kino.sleep(1200);
+      return kino.fetch(url, { headers });
     }
-    await kino.sleep(esperas[i]);
+    throw e;
   }
+  if (retry && r.status >= 500) {
+    await kino.sleep(1500);
+    return kino.fetch(url, { headers });
+  }
+  return r;
 }
 
 async function cred() {
@@ -47,35 +46,18 @@ async function cred() {
     const c = JSON.parse(saved);
     if (c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
   }
-  const esperas = [1200, 1800, 2500, 3500];
-  let ultimo = 0;
-  for (let i = 0; i <= esperas.length; i++) {
-    const ap = i === 0 ? aparato() : nuevoAparato();
-    let r = null;
-    try {
-      r = await kino.fetch(BASE + "/registrar", {
-        headers: { "X-Llave": LLAVE, "X-Aparato": ap, "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
-      });
-    } catch (e) {
-      ultimo = 0;
-    }
-    if (r) {
-      ultimo = r.status;
-      try { kino.log("playlatam registrar " + r.status + " ap=" + ap); } catch (e) {}
-      if (r.ok) {
-        let j = null;
-        try { j = await r.json(); } catch (e) {}
-        if (j && j.credencial) {
-          const dias = Math.max(1, Number(j.dura_dias) || 180);
-          const caduca = Math.floor(Date.now() / 1000) + dias * 86400 - 3600;
-          kino.storage.set("cred", JSON.stringify({ cred: j.credencial, caduca }));
-          return j.credencial;
-        }
-      }
-    }
-    if (i < esperas.length) await kino.sleep(esperas[i]);
-  }
-  throw kino.error("unavailable", "registrar " + ultimo, { userMessage: "PlayLatam no completó el registro; vuelve a intentarlo en un momento." });
+  const r = await pedir(BASE + "/registrar", {
+    headers: { "X-Llave": LLAVE, "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
+  }, true);
+  try { kino.log("playlatam registrar estado=" + r.status); } catch (e) {}
+  if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "registrar " + r.status, { userMessage: "PlayLatam rechazó la llave (registrar " + r.status + ")." });
+  if (!r.ok) throw kino.error("unavailable", "registrar " + r.status, { userMessage: "PlayLatam respondió con error en registrar (" + r.status + ")." });
+  const j = await r.json();
+  if (!j || !j.credencial) throw kino.error("auth_required", "sin credencial");
+  const dias = Math.max(1, Number(j.dura_dias) || 180);
+  const caduca = Math.floor(Date.now() / 1000) + dias * 86400 - 3600;
+  kino.storage.set("cred", JSON.stringify({ cred: j.credencial, caduca }));
+  return j.credencial;
 }
 
 async function api(path, retry = true) {
