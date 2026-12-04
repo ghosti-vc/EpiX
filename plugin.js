@@ -1,4 +1,4 @@
-
+cd ~/t2 && cat > plugin.js <<'JS'
 const BASE = "https://api.entrada-sur.workers.dev";
 const LLAVE = "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq";
 const UA = "Ranger/4.9.4-17294ac0";
@@ -14,6 +14,12 @@ function fail(code, detail, opts) {
 
 const enc = (s) => encodeURIComponent(String(s));
 
+// kino.storage puede ser sincrono o asincrono: los envoltorios cubren los dos casos.
+async function sget(k) { try { return await kino.storage.get(k); } catch (e) { return null; } }
+async function sset(k, v) { try { await kino.storage.set(k, v); } catch (e) {} }
+async function sdel(k) { try { await kino.storage.remove(k); } catch (e) {} }
+async function jget(r) { try { return await r.json(); } catch (e) { return null; } }
+
 function rnd(n) {
   let s = "";
   const abc = "0123456789abcdef";
@@ -22,18 +28,18 @@ function rnd(n) {
 }
 
 async function aparato() {
-  let a = await kino.storage.get("aparato").catch(() => null);
+  let a = await sget("aparato");
   if (!a) {
     a = rnd(16);
-    await kino.storage.set("aparato", a).catch(() => {});
+    await sset("aparato", a);
   }
   return a;
 }
 
 // El registro depende de md2.playlatam.site, que corta el TLS. Nunca es fatal:
-// si falla se devuelve un marcador y el Worker acepta cualquier X-Cred no vacía.
+// si falla se devuelve un marcador y el Worker acepta cualquier X-Cred no vacia.
 async function cred() {
-  const g = await kino.storage.get("cred").catch(() => null);
+  const g = await sget("cred");
   if (g) {
     try {
       const o = JSON.parse(g);
@@ -48,12 +54,12 @@ async function cred() {
       });
       kino.log("registrar " + r.status);
       if (r.status === 200) {
-        const j = await r.json().catch(() => null);
+        const j = await jget(r);
         const c = j && (j.credencial || j.cred || j.token);
         if (c) {
           const dias = Math.max(1, Number(j.dura_dias) || 180);
           const caduca = Math.floor(Date.now() / 1000) + dias * 86400 - 3600;
-          await kino.storage.set("cred", JSON.stringify({ cred: c, caduca })).catch(() => {});
+          await sset("cred", JSON.stringify({ cred: c, caduca }));
           return c;
         }
       }
@@ -79,14 +85,14 @@ async function api(path, retry) {
     },
   });
   if (r.status === 401 && retry !== false) {
-    await kino.storage.remove("cred").catch(() => {});
+    await sdel("cred");
     return api(path, false);
   }
   if (r.status === 404) fail("not_found", path.split("?")[0]);
   if (r.status === 429) fail("rate_limited");
   if (r.status === 401 || r.status === 403) fail("auth_required", String(r.status));
   if (r.status >= 400) fail("unavailable", String(r.status));
-  const j = await r.json().catch(() => null);
+  const j = await jget(r);
   if (!j) fail("unavailable", "json");
   return j;
 }
@@ -276,3 +282,4 @@ export async function resolve(ref) {
   kino.log("play " + id + " enlaces=" + list.length + " principal=" + (esLocal(bueno.url) ? "local" : "externo"));
   return out;
 }
+JS
