@@ -3,7 +3,7 @@
   "id": "t2llave",
   "name": "EpiX",
   "description": "Peliculas y series de PlayLatam por el Worker api.entrada-sur.",
-  "version": "1.0.33",
+  "version": "1.0.38",
   "apiVersion": 9,
   "entry": "plugin.js",
   "author": "USUARIO",
