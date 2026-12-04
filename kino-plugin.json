@@ -1,4 +1,4 @@
-cd ~/t2 && cat > kino-plugin.json <<'JSON'
+
 {
   "id": "t2llave",
   "name": "EpiX",
@@ -11,4 +11,3 @@ cd ~/t2 && cat > kino-plugin.json <<'JSON'
   "streamHosts": "any",
   "capabilities": ["search", "home", "resolve", "episodes"]
 }
-JSON
