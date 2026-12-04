@@ -19,6 +19,25 @@ function aparato() {
   return a;
 }
 
+async function pedir(url, headers, retry) {
+  let r;
+  try {
+    r = await kino.fetch(url, { headers });
+  } catch (e) {
+    const m = String((e && (e.code || e.message)) || e);
+    if (retry && /network|protocol|reset|eof|timeout/i.test(m)) {
+      await kino.sleep(1200);
+      return kino.fetch(url, { headers });
+    }
+    throw e;
+  }
+  if (retry && r.status >= 500) {
+    await kino.sleep(1500);
+    return kino.fetch(url, { headers });
+  }
+  return r;
+}
+
 async function cred() {
   await null;
   const saved = kino.storage.get("cred");
@@ -26,9 +45,9 @@ async function cred() {
     const c = JSON.parse(saved);
     if (c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
   }
-  const r = await kino.fetch(BASE + "/registrar", {
+  const r = await pedir(BASE + "/registrar", {
     headers: { "X-Llave": kino.secret("llave"), "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
-  });
+  }, true);
   try { kino.log("playlatam registrar estado=" + r.status); } catch (e) {}
   if (r.status === 401 || r.status === 403) throw kino.error("auth_required", "registrar " + r.status, { userMessage: "PlayLatam rechazó la llave (registrar " + r.status + ")." });
   if (!r.ok) throw kino.error("unavailable", "registrar " + r.status, { userMessage: "PlayLatam respondió con error en registrar (" + r.status + ")." });
@@ -38,19 +57,6 @@ async function cred() {
   const caduca = Math.floor(Date.now() / 1000) + dias * 86400 - 3600;
   kino.storage.set("cred", JSON.stringify({ cred: j.credencial, caduca }));
   return j.credencial;
-}
-
-async function pedir(url, headers, retry) {
-  try {
-    return await kino.fetch(url, { headers });
-  } catch (e) {
-    const m = String((e && (e.code || e.message)) || e);
-    if (retry && /network|protocol|reset|eof|timeout/i.test(m)) {
-      await kino.sleep(900);
-      return kino.fetch(url, { headers });
-    }
-    throw e;
-  }
 }
 
 async function api(path, retry = true) {
