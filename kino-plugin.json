@@ -1,21 +1,13 @@
+
 {
-  "id": "playlatam",
+  "id": "t2llave",
   "name": "EpiX",
-  "version": "1.0.26",
-  "apiVersion": 6,
+  "description": "Peliculas y series de PlayLatam por el Worker api.entrada-sur.",
+  "version": "1.0.30",
+  "apiVersion": 9,
   "entry": "plugin.js",
-  "description": "Películas y series de PlayLatam, con su catálogo y sus reproductores.",
-  "author": "Ghosti-vc",
-  "hosts": [
-    "api.entrada-sur.workers.dev",
-    "deuw.hetvomaug.com",
-    "playlatam.site"
-  ],
+  "author": "USUARIO",
+  "hosts": ["api.entrada-sur.workers.dev", "playlatam.site"],
   "streamHosts": "any",
-  "capabilities": [
-    "home",
-    "search",
-    "episodes",
-    "resolve"
-  ]
+  "capabilities": ["search", "home", "resolve", "episodes"]
 }
