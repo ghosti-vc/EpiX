@@ -1,7 +1,7 @@
 {
   "id": "playlatam",
   "name": "EpiX",
-  "version": "1.0.25",
+  "version": "1.0.26",
   "apiVersion": 6,
   "entry": "plugin.js",
   "description": "Películas y series de PlayLatam, con su catálogo y sus reproductores.",
@@ -17,8 +17,5 @@
     "search",
     "episodes",
     "resolve"
-  ],
-  "secrets": {
-    "llave": "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq"
-  }
+  ]
 }
