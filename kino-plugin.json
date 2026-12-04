@@ -1,14 +1,15 @@
 {
   "id": "playlatam",
   "name": "EpiX",
-  "version": "1.0.23",
+  "version": "1.0.25",
   "apiVersion": 6,
   "entry": "plugin.js",
   "description": "Películas y series de PlayLatam, con su catálogo y sus reproductores.",
   "author": "Ghosti-vc",
   "hosts": [
     "api.entrada-sur.workers.dev",
-    "deuw.hetvomaug.com"
+    "deuw.hetvomaug.com",
+    "playlatam.site"
   ],
   "streamHosts": "any",
   "capabilities": [
@@ -18,6 +19,6 @@
     "resolve"
   ],
   "secrets": {
-    "llave": "kino-sealed:v1:-0JmQ4VHG8-Lts-YvHKUvkjkUKmnJAedesFyPUgLA3Cyq095OcBZkF-kOi7PmPG2LvrOwm-IZ_7DPmaM1QFcHOLWbpjVUGPEuojk9fQBlYv2_Pa77BPQSc5xktA"
+    "llave": "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq"
   }
 }
