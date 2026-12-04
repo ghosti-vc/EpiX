@@ -1,4 +1,4 @@
-const BASE = "https://playlatam.site";
+const BASE = "https://api.entrada-sur.workers.dev";
 const UA = "Ranger/4.9.4-17294ac0";
 const HLS = "application/vnd.apple.mpegurl";
 const enc = encodeURIComponent;
