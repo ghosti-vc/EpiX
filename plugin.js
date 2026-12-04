@@ -1,4 +1,4 @@
-cd ~/t2 && cat > plugin.js <<'JS'
+
 const BASE = "https://api.entrada-sur.workers.dev";
 const LLAVE = "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq";
 const UA = "Ranger/4.9.4-17294ac0";
@@ -385,4 +385,3 @@ export async function resolve(ref) {
           : "Esta copia no tiene enlace ahora mismo; prueba otra vez en un rato.",
   });
 }
-JS
