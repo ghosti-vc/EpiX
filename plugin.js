@@ -1,10 +1,10 @@
-cd ~/t2 && cat > plugin.js <<'JS'
+
 const BASE = "https://api.entrada-sur.workers.dev";
 const LLAVE = "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq";
 const UA = "Ranger/4.9.4-17294ac0";
 const APP = "7.34";
 const HLS = "application/vnd.apple.mpegurl";
-const ESPERA = (ms) => new Promise((r) => setTimeout(r, ms));
+const ESPERA = (ms) => kino.sleep(ms);
 
 const t = (es, en) => (kino.lang === "en-US" ? en : es);
 
