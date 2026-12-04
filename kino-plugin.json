@@ -1,13 +1,13 @@
 {
   "id": "playlatam",
   "name": "EpiX",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "apiVersion": 6,
   "entry": "plugin.js",
   "description": "Películas y series de PlayLatam, con su catálogo y sus reproductores.",
   "author": "Ghosti-vc",
   "hosts": [
-    "playlatam.site"
+    "api.entrada-sur.workers.dev"
   ],
   "streamHosts": "any",
   "capabilities": [
