@@ -97,15 +97,32 @@ async function cred() {
 
 async function api(path, retry = true) {
   const c = await cred();
-  const r = await pedir(path, {
-    headers: { "X-Llave": llave(), "X-Cred": c, "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
-  });
-  if (r.status === 401 && retry) {
-    kino.storage.remove("cred");
-    return api(path, false);
+  let r = null;
+  let ultimo = null;
+  for (let i = 0; i < 3; i++) {
+    try {
+      r = await pedir(path, {
+        headers: { "X-Llave": llave(), "X-Cred": c, "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
+      });
+    } catch (e) {
+      ultimo = e;
+      await kino.sleep(700 + i * 700);
+      continue;
+    }
+    if (r.status === 401 && retry) {
+      kino.storage.remove("cred");
+      return api(path, false);
+    }
+    if (r.status === 403 || r.status >= 500) {
+      await kino.sleep(700 + i * 700);
+      continue;
+    }
+    break;
   }
+  if (!r) throw ultimo || kino.error("unavailable", "sin respuesta");
   if (r.status === 401) throw kino.error("auth_required", "la credencial fue rechazada");
   if (r.status === 404) throw kino.error("not_found", "la fuente respondió 404", { userMessage: "PlayLatam no tiene esa ruta (404): " + path.split("?")[0] });
+  if (r.status === 403) throw kino.error("unavailable", "la fuente rechazó la petición (403)");
   if (r.status === 429) throw kino.error("rate_limited");
   if (!r.ok) throw kino.error("unavailable", "la fuente respondió " + r.status, { userMessage: "PlayLatam respondió con error " + r.status + " en " + path.split("?")[0] + "." });
   return r.json();
@@ -134,9 +151,8 @@ function item(x) {
 const SECTION = { peliculas: "peliculas", series: "series", anime: "anime", infantil: "infantil" };
 
 export async function home() {
-  // /vod/inicio depende de md2, caido hoy (520). Se intenta con tope y, si no, se arma con busquedas.
   try {
-    const j = await Promise.race([api("/vod/inicio"), kino.sleep(3500).then(() => null)]);
+    const j = await Promise.race([api("/vod/inicio"), kino.sleep(4000).then(() => null)]);
     if (j) {
       const filas = (j.filas || []).filter((f) => Array.isArray(f.items) && f.items.length);
       const rows = [];
@@ -161,11 +177,10 @@ export async function home() {
     ["Peliculas", "a", "pelicula"],
     ["Series", "serie", "serie"],
     ["Estrenos", "2026", null],
-    ["Drama", "de", null],
-    ["Comedia", "el", null],
   ];
   const hechas = await Promise.all(
     planes.map(async ([titulo, q, tipo], i) => {
+      await kino.sleep(i * 250);
       try {
         const j = await api("/vod/buscar?q=" + enc(q));
         const items = (j.items || [])
