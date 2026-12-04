@@ -2,12 +2,12 @@
 {
   "id": "t2llave",
   "name": "EpiX",
-  "version": "1.0.32",
+  "version": "1.0.34",
   "apiVersion": 6,
   "entry": "plugin.js",
   "description": "Peliculas y series de PlayLatam, con su catalogo y sus reproductores.",
   "author": "Ghosti-vc",
-  "hosts": ["api.entrada-sur.workers.dev", "playlatam.site"],
+  "hosts": ["playlatam.site", "api.entrada-sur.workers.dev"],
   "streamHosts": "any",
   "capabilities": ["home", "search", "episodes", "resolve"]
 }
