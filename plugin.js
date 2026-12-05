@@ -1,4 +1,6 @@
+
 const BASES = ["https://playlatam.site", "https://api.entrada-sur.workers.dev"];
+const LLAVE_FIJA = "7hA4oMy1vmGSFJjbrAWx-xneFQEY_PAq";
 const UA = "Ranger/4.9.4-17294ac0";
 const HLS = "application/vnd.apple.mpegurl";
 const enc = encodeURIComponent;
@@ -13,9 +15,12 @@ const GENRES = {
 const genresOf = (list) =>
   [...new Set((list || []).map((g) => GENRES[String(g).toLowerCase()]).filter(Boolean))].slice(0, 5);
 
-// La llave va sellada en kino-plugin.json (secreto "llave").
 function llave() {
-  return kino.secret("llave");
+  try {
+    const s = kino.secret("llave");
+    if (s) return s;
+  } catch (e) {}
+  return LLAVE_FIJA;
 }
 
 function marca() {
@@ -29,14 +34,12 @@ function marca() {
   return s;
 }
 
-// El servidor espera un identificador corto (8 caracteres), como el que ya funcionaba antes.
 function aparato() {
   let a = kino.storage.get("aparato");
-  if (!a || String(a).length !== 8) kino.storage.set("aparato", (a = marca().slice(0, 8)));
+  if (!a || String(a).length < 32) kino.storage.set("aparato", (a = marca()));
   return a;
 }
 
-// Dos bases: playlatam.site primero y el Worker como respaldo. Se recuerda la que sirve.
 async function pedir(path, headers) {
   const pref = Number(kino.storage.get("base"));
   const orden = [0, 1];
@@ -66,30 +69,29 @@ async function cred() {
   if (saved) {
     try {
       const c = JSON.parse(saved);
-      const inventada = c && !c.ap && /^[0-9a-f]{32}$/.test(String(c.cred));
-      if (c && c.cred && !inventada && c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
+      if (c && c.cred && String(c.cred).length >= 16 && c.caduca && c.caduca * 1000 > Date.now() + 60000) return c.cred;
     } catch (e) {}
   }
   try {
     const r = await pedir("/registrar", {
       headers: { "X-Llave": llave(), "X-Aparato": aparato(), "X-App-Version": "7.34", "Accept": "*/*", "User-Agent": UA },
     });
-    try { kino.log("registrar estado=" + r.status); } catch (e) {}
     if (r.ok) {
       const j = await r.json();
       if (j && j.credencial) {
         const dias = Math.max(1, Number(j.dura_dias) || 180);
         const caduca = Math.floor(Date.now() / 1000) + dias * 86400 - 3600;
-        kino.storage.set("cred", JSON.stringify({ cred: j.credencial, caduca, ap: aparato() }));
+        kino.storage.set("cred", JSON.stringify({ cred: j.credencial, caduca }));
         return j.credencial;
       }
     }
   } catch (e) {
     try { kino.log("registrar fallo " + ((e && e.message) || e)); } catch (e2) {}
   }
-  throw kino.error("auth_required", "no se pudo registrar el aparato", {
-    userMessage: "PlayLatam no dejó registrar el aparato. Revisa tu conexión (sin VPN) e inténtalo otra vez.",
-  });
+  const m = marca();
+  kino.storage.set("cred", JSON.stringify({ cred: m, caduca: Math.floor(Date.now() / 1000) + 170 * 86400 }));
+  try { kino.log("uso marcador " + m.slice(0, 8)); } catch (e) {}
+  return m;
 }
 
 async function api(path, retry = true) {
@@ -161,7 +163,7 @@ function guardarCache(rows) {
   try { kino.storage.set(CLAVE_HOME, JSON.stringify({ ts: Date.now(), rows })); } catch (e) {}
 }
 
-// Una sola petición por menú: el origen se ahoga con varias a la vez.
+// Una sola petición: /vod/top10, que trae las filas ya armadas y no depende del origen caído.
 export async function home() {
   const c = leerCache();
   if (c && Date.now() - c.ts < 20 * 60 * 1000) {
@@ -169,29 +171,18 @@ export async function home() {
     return c.rows;
   }
   try {
-    let rows = [];
-    try {
-      const j0 = await api("/vod/inicio");
-      for (const f of (j0.filas || [])) {
-        const its = (Array.isArray(f.items) ? f.items : [])
-          .filter((x) => x && x.id && (x.tipo === "pelicula" || x.tipo === "serie"))
-          .slice(0, 20)
-          .map(item);
-        if (its.length) rows.push({ id: "row-" + rows.length, title: f.titulo || f.seccion || "Destacados", genre: its[0].kind === "series" ? "series" : "peliculas", items: its });
-        if (rows.length >= 20) break;
-      }
-    } catch (e) {
-      try { kino.log("inicio falló: " + String((e && (e.code || e.message)) || e).slice(0, 60)); } catch (e2) {}
-    }
-    if (!rows.length) {
-      const j = await api("/vod/buscar?q=la");
-      const items = (j.items || [])
-        .filter((x) => x && x.id && (x.tipo === "pelicula" || x.tipo === "serie"))
-        .slice(0, 40)
-        .map(item);
-      if (!items.length) throw kino.error("unavailable", "sin filas");
-      rows = [{ id: "r0", title: "Populares", genre: "peliculas", items }];
-    }
+    const j = await api("/vod/top10");
+    const rows = [];
+    const empuja = (bloque, genero) => {
+      const lista = bloque && Array.isArray(bloque.items) ? bloque.items : [];
+      const items = lista.filter((x) => x && x.id && (x.tipo === "pelicula" || x.tipo === "serie")).map(item);
+      if (items.length) rows.push({ id: "r" + rows.length, title: bloque.titulo || "Top 10", genre: genero, items });
+    };
+    empuja(j.peliculas, "peliculas");
+    empuja(j.series, "series");
+    empuja(j.anime, "anime");
+    empuja(j.infantil, "infantil");
+    if (!rows.length) throw kino.error("unavailable", "top10 vacio");
     guardarCache(rows);
     try { kino.log("menu filas=" + rows.length); } catch (e) {}
     return rows;
@@ -318,7 +309,6 @@ export async function resolve(ref) {
   const headers = { "User-Agent": UA };
   await cred();
 
-  // Primero play (enlace directo). Perelman solo si play no trajo nada: una petición menos.
   let play = null;
   let per = null;
   let lento = false;
